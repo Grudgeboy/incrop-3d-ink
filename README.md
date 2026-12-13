@@ -23,7 +23,7 @@ stos was trained on 2.4 um scans, so 8-9 um input is outside its intended range.
 
 ## Limits
 
-- **It does not produce readable text on its own yet.** In readings made before seeing the labels, one letter was read with confidence on PHerc1447 (of about five) and two on PHerc0841 (of three labelled). They were never next to each other.
+- **It does not produce readable text on its own yet.** In AI-assisted readings made before viewing the label shapes, with letter positions already known, one letter was read with confidence on PHerc1447 (of about five) and two on PHerc0841 (of three labelled). They were never next to each other.
 - **It does not always match a published mesh.** Outside the surface model's training regions, PHerc0841 scores 0.038 lower than the mesh [0.005 to 0.086 lower].
 - **Sheets are missed in damaged papyrus.** Coverage is 97% on PHerc1447 but 85% on PHerc0841.
 - **It is slow:** about 10.9 s per cube on a laptop RTX 5070 Ti. Too slow for whole scrolls.

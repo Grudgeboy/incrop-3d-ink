@@ -77,6 +77,25 @@ uv run --project "$VILLA_DIR/vesuvius" --extra models python incrop_3d_ink.py \
 - **Reserved regions:** the tool refuses the top third of the 13 prize scans unless you pass `--allow-reserved`.
 - **Missing data:** it warns when part of a cube is all zeros.
 
+## Running without a GPU
+
+The tool needs an NVIDIA GPU by default, but `--device cpu` runs it on the CPU. `--device` accepts `auto` (the default: CUDA if available, otherwise the CPU), `cuda` or `cpu`. With `auto` on a machine that has CUDA, or with `--device cuda`, it behaves exactly as before. On the CPU the models run in fp32 instead of the GPU's fp16/bf16, so CPU results can differ very slightly from GPU results.
+
+```bash
+uv run --project "$VILLA_DIR/vesuvius" --extra models python incrop_3d_ink.py \
+    --volume /path/to/scan.zarr --voxel-um 9.366 \
+    --origin 13824 2432 2304 --out out/ --device cpu
+```
+
+What to expect on a CPU, from a test on an 8-core Linux machine with 16 GB of RAM (CPU builds of torch and torchvision, villa `f182f60`):
+
+- Each 256^3 cube took about 6-16 minutes, against about 10.9 s per cube on a laptop RTX 5070 Ti. The machine was shared with other jobs, so wall times varied.
+- Peak memory was about 4.1-4.2 GB of RAM.
+- About 85-90% of the time goes to the surface step (atlas-mini-h). The reader takes about 35-60 s per cube.
+- On one cube with known ink, scoring against the organisers' labels gave AUC 0.863, in line with the 0.86 reported above for the PHerc0841 strip. That is one cube only.
+
+Install tip: install the CPU builds of torch and torchvision together, for example with `pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu`. A CUDA build of torchvision next to CPU torch fails with `operator torchvision::nms does not exist`.
+
 ## How it works
 
 1. **Surface:** [atlas-mini-h-allowed](https://github.com/AlexanderSychev2005/atlas-mini-h-allowed) predicts the recto surface and its direction in 27 overlapping windows.

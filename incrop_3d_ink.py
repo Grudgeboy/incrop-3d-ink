@@ -38,7 +38,7 @@ BAND = 0.5  # surface probability threshold
 LINK = 1.2  # largest height mismatch (voxels) when joining neighbouring columns into a sheet
 SLAB = np.arange(-1, 2.01, 0.5)  # ink is written from 1 voxel outside to 2 voxels inside the surface
 HERE = Path(__file__).resolve().parent
-dev = torch.device("cuda")
+dev = torch.device("cuda")  # set from --device in main()
 _ticks = 0
 
 
@@ -46,7 +46,7 @@ def breathe():
     """Drain the GPU queue every third sub-window. Keeps Windows/WSL from resetting the driver; no effect on results."""
     global _ticks
     _ticks += 1
-    if _ticks % 3 == 0:
+    if dev.type == "cuda" and _ticks % 3 == 0:
         torch.cuda.synchronize()
         time.sleep(0.04)
 
@@ -291,7 +291,7 @@ def read_ink(reader, ct, points, normals, mask):
                 patch[(slice(None), *inner)] = stack[:, y0:y1, x0:x1]
                 x = normalize_flat_patch(patch.permute(1, 2, 0).cpu().numpy(), reader.preprocessing)
                 x = torch.from_numpy(np.ascontiguousarray(x)).permute(2, 0, 1)[None, None].to(dev)
-                with torch.autocast("cuda", dtype=reader.amp_dtype or torch.float16):
+                with torch.autocast(dev.type, dtype=reader.amp_dtype or torch.float16, enabled=dev.type == "cuda"):
                     logits = reader.model(x)
                 prob = logits_to_probabilities(logits, image_hw=(PATCH, PATCH))[0, 0]
                 out[k, y0:y1, x0:x1] += (prob * window)[inner]
@@ -533,6 +533,12 @@ def parse_args():
     p.add_argument("--backbone", type=Path, default=HERE / "weights/dinovol_teacher_backbone.pt")
     p.add_argument("--villa", type=Path, default=os.environ.get("VILLA_DIR"), help="villa checkout (for dinovol/)")
     p.add_argument("--vram-fraction", type=float, default=0.75, help="largest share of GPU memory to use")
+    p.add_argument(
+        "--device",
+        choices=("auto", "cuda", "cpu"),
+        default="auto",
+        help="where to run; auto uses CUDA if available, otherwise the CPU (default: auto)",
+    )
     p.add_argument("--allow-reserved", action="store_true", help="permit the regions reserved by the 3D Ink prize")
     args = p.parse_args()
     missing = [str(f) for f in (args.reader, args.surface, args.backbone) if not f.is_file()]
@@ -543,7 +549,14 @@ def parse_args():
 
 def main():
     """Run every requested cube, then blend them into one OME-Zarr."""
+    global dev
     args = parse_args()
+    device = args.device
+    if device == "auto":
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    if device == "cuda" and not torch.cuda.is_available():
+        raise SystemExit("--device cuda was requested, but no CUDA GPU is available. Use --device cpu.")
+    dev = torch.device(device)
     origins = [tuple(o) for o in (args.origin or [])]
     if args.origins:
         origins += [tuple(int(v) for v in o) for o in json.loads(args.origins.read_text())]
@@ -555,7 +568,8 @@ def main():
         sys.path.insert(0, str(args.villa / "dinovol"))
     from vesuvius.ink_detection.volume_io import open_volume
 
-    torch.cuda.set_per_process_memory_fraction(args.vram_fraction)
+    if dev.type == "cuda":
+        torch.cuda.set_per_process_memory_fraction(args.vram_fraction)
     torch.set_num_threads(int(os.environ["OMP_NUM_THREADS"]))
     volume = open_volume(args.volume, args.level)
     shape = tuple(int(v) for v in volume.shape)
@@ -585,7 +599,8 @@ def main():
                 )
         save_atomic(path, process_cube(surface_model, reader, read_cube(volume, origin), origin, centre))
         gc.collect()
-        torch.cuda.empty_cache()
+        if dev.type == "cuda":
+            torch.cuda.empty_cache()
         time.sleep(0.25)
     print(f"{len(origins)} cubes done in {time.time() - start:.0f} s", flush=True)
     write_zarr(args.out / "ink.zarr", cubes, origins, shape, args.voxel_um)

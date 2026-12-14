@@ -79,7 +79,7 @@ uv run --project "$VILLA_DIR/vesuvius" --extra models python incrop_3d_ink.py \
 
 ## Running without a GPU
 
-The tool needs an NVIDIA GPU by default, but `--device cpu` runs it on the CPU. `--device` accepts `auto` (the default: CUDA if available, otherwise the CPU), `cuda` or `cpu`. With `auto` on a machine that has CUDA, or with `--device cuda`, it behaves exactly as before. On the CPU the models run in fp32 instead of the GPU's fp16/bf16, so CPU results can differ very slightly from GPU results.
+The tool needs an NVIDIA GPU by default, but `--device cpu` runs it on the CPU. `--device` accepts `auto` (the default: CUDA if available, otherwise the CPU), `cuda` or `cpu`. With `auto` on a machine that has CUDA, or with `--device cuda`, it behaves exactly as before. CPU results are close to GPU results but not identical, because the CPU runs the models in float32 and CUDA uses mixed precision. On one PHerc1447 test cube the ink values had a correlation of 0.996, and 0.3% of sheet voxels were present in only one of the two results.
 
 ```bash
 uv run --project "$VILLA_DIR/vesuvius" --extra models python incrop_3d_ink.py \
